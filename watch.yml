@@ -1,0 +1,32 @@
+name: Solana risk watcher
+
+on:
+  schedule:
+    - cron: '55 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_test_ping:
+        description: Send a notification even if nothing is SETUP VALID
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solana-risk-watcher
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node watch.mjs
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FORCE_TEST_PING: ${{ inputs.force_test_ping }}
