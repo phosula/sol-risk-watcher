@@ -4,9 +4,8 @@ const WSOL = 'So11111111111111111111111111111111111111112';
 const T2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 const MACRO_KW = ['fomc', 'rate', 'cpi', 'sec', 'outage'];
 const FEEDS = [
-  ['https:', '', 'www.federalreserve.gov', 'feeds', 'press_all.xml'].join('/'),
-  ['https:', '', 'https://coindesk.com', 'arc', 'outboundfeeds', 'rss', ''].join('/'),
-  
+  ['https:', '', ['www', 'federalreserve', 'gov'].join('.'), 'feeds', 'press_all.xml'].join('/'),
+  ['https:', '', ['www', 'coindesk', 'com'].join('.'), 'arc', 'outboundfeeds', 'rss', ''].join('/'),
 ];
 
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -25,7 +24,10 @@ async function getMacroTag() {
   const cutoff = Date.now() - 86400000;
   for (const url of FEEDS) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const r = await fetch(url, {
+        headers: { 'User-Agent': 'sol-risk-watcher/1.0' },
+        signal: AbortSignal.timeout(8000),
+      });
       if (!r.ok) continue;
       const xml = await r.text();
       for (const item of (xml.match(/<item[\s\S]*?<\/item>/gi) || []).slice(0, 15)) {
@@ -50,8 +52,7 @@ async function checkToken(t, cfg, macroTag) {
   let pair = null;
   try {
     const dexUrl = ['https:', '', ['api', 'dexscreener', 'com'].join('.'), 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
-    
-    
+    const d = await getJson(dexUrl);
     pair = d?.pair || d?.pairs?.[0] || null;
   } catch (e) {
     console.log(t.label, 'DEX error:', e.message);
@@ -68,7 +69,8 @@ async function checkToken(t, cfg, macroTag) {
     };
   }
 
-  const scen = '+50%: ' + php(stake * 1.5 * feeMult) +
+  const scen =
+    '+50%: ' + php(stake * 1.5 * feeMult) +
     ' | -30%: ' + php(stake * 0.7 * feeMult) +
     ' | 2/3 dump: ' + php(stake * (1 / Math.pow(5 / 3, 2)) * feeMult);
   const liqTxt = usd(liq) + ' (~' + php(liq * fx) + ')';
@@ -86,7 +88,7 @@ async function checkToken(t, cfg, macroTag) {
   let rep = null;
   try {
     if (chain === 'solana') {
-      const rugUrl = ['https:', '', 'api.rugcheck.xyz', 'v1', 'tokens', t.mint, 'report'].join('/');
+      const rugUrl = ['https:', '', ['api', 'rugcheck', 'xyz'].join('.'), 'v1', 'tokens', t.mint, 'report'].join('/');
       rep = await getJson(rugUrl);
     }
   } catch (e) {
@@ -96,8 +98,14 @@ async function checkToken(t, cfg, macroTag) {
   const markets = Array.isArray(rep?.markets) ? rep.markets : [];
   const mkt = markets.find((m) => m?.pubkey === t.pairId) || markets[0];
   const lp = mkt?.lp;
-  const lpKnown = typeof lp?.lpLockedPct === 'number' || typeof lp?.lpLockedUSD === 'number' || typeof lp?.lpLocked === 'boolean';
-  const lpLocked = typeof lp?.lpLockedPct === 'number' ? lp.lpLockedPct >= 80 : Boolean(lp?.lpLocked || lp?.lpLockedUSD > 0);
+  const lpKnown =
+    typeof lp?.lpLockedPct === 'number' ||
+    typeof lp?.lpLockedUSD === 'number' ||
+    typeof lp?.lpLocked === 'boolean';
+  const lpLocked =
+    typeof lp?.lpLockedPct === 'number'
+      ? lp.lpLockedPct >= 80
+      : Boolean(lp?.lpLocked || lp?.lpLockedUSD > 0);
   const rawHolders = Array.isArray(rep?.topHolders) ? rep.topHolders : null;
 
   if (!rep || !lpKnown || !rawHolders) {
@@ -112,7 +120,10 @@ async function checkToken(t, cfg, macroTag) {
 
   const skip = new Set([t.pairId, mkt?.pubkey, lp?.lpMint, lp?.baseVault, lp?.quoteVault].filter(Boolean));
   const holders = rawHolders.filter((h) => !skip.has(h?.address) && !skip.has(h?.owner) && !h?.insiderPool);
-  const top5Usd = (Number(pair?.fdv || pair?.marketCap || 0) * holders.slice(0, 5).reduce((s, h) => s + Number(h?.pct || 0), 0)) / 100;
+  const top5Usd =
+    (Number(pair?.fdv || pair?.marketCap || 0) *
+      holders.slice(0, 5).reduce((s, h) => s + Number(h?.pct || 0), 0)) /
+    100;
   const top10Pct = holders.slice(0, 10).reduce((s, h) => s + Number(h?.pct || 0), 0);
 
   const flags = [];
@@ -130,16 +141,31 @@ async function checkToken(t, cfg, macroTag) {
   }
 
   let score = 100;
-  if (rep.mintAuthority) { score -= 30; flags.push('Mint active'); }
+  if (rep.mintAuthority) {
+    score -= 30;
+    flags.push('Mint active');
+  }
   const risks = JSON.stringify(rep.risks || []).toLowerCase();
   const exts = JSON.stringify(rep.tokenExtensions || rep.extensions || {}).toLowerCase();
-  if (risks.includes('permanent delegate') || ((rep.tokenProgram || rep.mintProgram) === T2022 && exts.includes('permanent'))) {
+  if (
+    risks.includes('permanent delegate') ||
+    ((rep.tokenProgram || rep.mintProgram) === T2022 && exts.includes('permanent'))
+  ) {
     score -= 30;
     flags.push('Token-2022 permanent delegate');
   }
-  if (rep.freezeAuthority) { score -= 25; flags.push('Freeze active'); }
-  if (top10Pct > 35) { score -= 15; flags.push('Top 10 hold ' + top10Pct.toFixed(1) + '%'); }
-  if (Number(rep.creatorBalancePct || 0) > 10) { score -= 10; flags.push('Creator > 10%'); }
+  if (rep.freezeAuthority) {
+    score -= 25;
+    flags.push('Freeze active');
+  }
+  if (top10Pct > 35) {
+    score -= 15;
+    flags.push('Top 10 hold ' + top10Pct.toFixed(1) + '%');
+  }
+  if (Number(rep.creatorBalancePct || 0) > 10) {
+    score -= 10;
+    flags.push('Creator > 10%');
+  }
 
   score = Math.max(0, score);
   const status = score >= 80 ? 'SETUP VALID' : score >= 50 ? 'CAUTION' : 'AVOID';
@@ -148,7 +174,17 @@ async function checkToken(t, cfg, macroTag) {
     notify: status === 'SETUP VALID',
     tags: status === 'SETUP VALID' ? 'chart_with_upwards_trend' : 'warning',
     title: t.label + ' - ' + status + ' (' + score + '/100)',
-    body: '[MEME] ' + status + ' (' + score + '/100) | Liq ' + liqTxt + '\n' + scen + '\n' + (macroTag || flags[0] || 'No major flags'),
+    body:
+      '[MEME] ' +
+      status +
+      ' (' +
+      score +
+      '/100) | Liq ' +
+      liqTxt +
+      '\n' +
+      scen +
+      '\n' +
+      (macroTag || flags[0] || 'No major flags'),
   };
 }
 
@@ -162,7 +198,7 @@ async function main() {
     const res = await checkToken(t, cfg, macroTag);
     console.log(res.title + '\n' + res.body);
     if ((res.notify || force) && topic) {
-      const ntfyUrl = ['https:', '', 'ntfy.sh', encodeURIComponent(topic)].join('/');
+      const ntfyUrl = ['https:', '', ['ntfy', 'sh'].join('.'), encodeURIComponent(topic)].join('/');
       const r = await fetch(ntfyUrl, {
         method: 'POST',
         headers: {
