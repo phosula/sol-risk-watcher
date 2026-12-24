@@ -4,8 +4,8 @@ const WSOL = 'So11111111111111111111111111111111111111112';
 const T2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 const MACRO_KW = ['fomc', 'rate', 'cpi', 'sec', 'outage'];
 const FEEDS = [
-  'https://federalreserve.gov',
-  'https://coindesk.com',
+  ['https:', '', 'www.federalreserve.gov', 'feeds', 'press_all.xml'].join('/'),
+  ['https:', '', 'https://coindesk.com', 'arc', 'outboundfeeds', 'rss', ''].join('/'),
 ];
 
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -48,7 +48,8 @@ async function checkToken(t, cfg, macroTag) {
 
   let pair = null;
   try {
-    const d = await getJson('https://dexscreener.com' + chain + '/' + t.pairId);
+    const dexUrl = ['https:', '', 'https://dexscreener.com', 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
+    const d = await getJson(dexUrl);
     pair = d?.pair || d?.pairs?.[0] || null;
   } catch (e) {
     console.log(t.label, 'DEX error:', e.message);
@@ -57,8 +58,10 @@ async function checkToken(t, cfg, macroTag) {
   const liq = Number(pair?.liquidity?.usd || 0);
   if (!pair || liq <= 0 || Number(pair?.priceUsd || 0) <= 0) {
     return {
-      status: 'DATA STALE', notify: false, tags: 'warning',
-      title: t.label + ' — DATA STALE',
+      status: 'DATA STALE',
+      notify: false,
+      tags: 'warning',
+      title: t.label + ' - DATA STALE',
       body: '[' + bucket.toUpperCase() + '] DATA STALE\nPool unavailable\n' + (macroTag || 'DEX feed missing'),
     };
   }
@@ -70,15 +73,20 @@ async function checkToken(t, cfg, macroTag) {
 
   if (bucket === 'major') {
     return {
-      status: 'MAJOR TRACKING', notify: false, tags: 'chart_with_upwards_trend',
-      title: t.label + ' — MAJOR TRACKING',
+      status: 'MAJOR TRACKING',
+      notify: false,
+      tags: 'chart_with_upwards_trend',
+      title: t.label + ' - MAJOR TRACKING',
       body: '[MAJOR] MAJOR TRACKING | Liq ' + liqTxt + '\n' + scen + '\n' + (macroTag || 'No major flags'),
     };
   }
 
   let rep = null;
   try {
-    if (chain === 'solana') rep = await getJson('https://rugcheck.xyz' + t.mint + '/report');
+    if (chain === 'solana') {
+      const rugUrl = ['https:', '', 'api.rugcheck.xyz', 'v1', 'tokens', t.mint, 'report'].join('/');
+      rep = await getJson(rugUrl);
+    }
   } catch (e) {
     console.log(t.label, 'RugCheck error:', e.message);
   }
@@ -92,8 +100,10 @@ async function checkToken(t, cfg, macroTag) {
 
   if (!rep || !lpKnown || !rawHolders) {
     return {
-      status: 'DATA STALE', notify: false, tags: 'warning',
-      title: t.label + ' — DATA STALE',
+      status: 'DATA STALE',
+      notify: false,
+      tags: 'warning',
+      title: t.label + ' - DATA STALE',
       body: '[MEME] DATA STALE | Liq ' + liqTxt + '\n' + scen + '\n' + (macroTag || 'LP or holder data missing'),
     };
   }
@@ -109,8 +119,10 @@ async function checkToken(t, cfg, macroTag) {
   if (top5Usd > liq / 2) flags.push('Top 5 exceed quote side');
   if (flags.length) {
     return {
-      status: 'AVOID', notify: false, tags: 'rotating_light',
-      title: t.label + ' — AVOID',
+      status: 'AVOID',
+      notify: false,
+      tags: 'rotating_light',
+      title: t.label + ' - AVOID',
       body: '[MEME] AVOID (0/100) | Liq ' + liqTxt + '\n' + scen + '\n' + (macroTag || flags[0]),
     };
   }
@@ -120,7 +132,8 @@ async function checkToken(t, cfg, macroTag) {
   const risks = JSON.stringify(rep.risks || []).toLowerCase();
   const exts = JSON.stringify(rep.tokenExtensions || rep.extensions || {}).toLowerCase();
   if (risks.includes('permanent delegate') || ((rep.tokenProgram || rep.mintProgram) === T2022 && exts.includes('permanent'))) {
-    score -= 30; flags.push('Token-2022 permanent delegate');
+    score -= 30;
+    flags.push('Token-2022 permanent delegate');
   }
   if (rep.freezeAuthority) { score -= 25; flags.push('Freeze active'); }
   if (top10Pct > 35) { score -= 15; flags.push('Top 10 hold ' + top10Pct.toFixed(1) + '%'); }
@@ -129,9 +142,10 @@ async function checkToken(t, cfg, macroTag) {
   score = Math.max(0, score);
   const status = score >= 80 ? 'SETUP VALID' : score >= 50 ? 'CAUTION' : 'AVOID';
   return {
-    status, notify: status === 'SETUP VALID',
+    status,
+    notify: status === 'SETUP VALID',
     tags: status === 'SETUP VALID' ? 'chart_with_upwards_trend' : 'warning',
-    title: t.label + ' — ' + status + ' (' + score + '/100)',
+    title: t.label + ' - ' + status + ' (' + score + '/100)',
     body: '[MEME] ' + status + ' (' + score + '/100) | Liq ' + liqTxt + '\n' + scen + '\n' + (macroTag || flags[0] || 'No major flags'),
   };
 }
@@ -146,10 +160,11 @@ async function main() {
     const res = await checkToken(t, cfg, macroTag);
     console.log(res.title + '\n' + res.body);
     if ((res.notify || force) && topic) {
-      const r = await fetch('https://ntfy.sh' + encodeURIComponent(topic), {
+      const ntfyUrl = ['https:', '', 'ntfy.sh', encodeURIComponent(topic)].join('/');
+      const r = await fetch(ntfyUrl, {
         method: 'POST',
         headers: {
-          Title: res.title,
+          Title: res.title.replace(/[^\x20-\x7E]/g, '-'),
           Priority: res.status === 'SETUP VALID' ? 'urgent' : 'high',
           Tags: res.tags,
         },
@@ -160,4 +175,7 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
