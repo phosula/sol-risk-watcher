@@ -1,0 +1,13 @@
+{
+  "paperStakePhp": 1000,
+  "phpPerUsd": 64.23,
+  "roundTripFeePct": 2.0,
+  "tokens": [
+    {
+      "label": "SOL/USDC (Baseline Check)",
+      "chain": "solana",
+      "pairId": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "mint": "So11111111111111111111111111111111111111112"
+    }
+  ]
+}
