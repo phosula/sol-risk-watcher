@@ -49,8 +49,8 @@ async function checkToken(t, cfg, macroTag) {
 
   let pair = null;
   try {
-    const dexUrl = ['https:', '', 'https://dexscreener.com', 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
-    const dexUrl = ['https:', '', 'https://dexscreener.com', 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
+    const dexUrl = ['https:', '', ['api', 'dexscreener', 'com'].join('.'), 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
+    
     );
     pair = d?.pair || d?.pairs?.[0] || null;
   } catch (e) {
