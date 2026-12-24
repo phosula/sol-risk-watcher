@@ -300,3 +300,28 @@ async function sendNtfy(result, isUrgent) {
     },
     body: result.body,
   });
+  });
+  if (!res.ok) {
+    throw new Error('ntfy POST failed: HTTP ' + res.status);
+  }
+}
+
+async function main() {
+  const cfg = JSON.parse(await readFile(new URL('./watchlist.json', import.meta.url), 'utf8'));
+  const tokens = Array.isArray(cfg && cfg.tokens) ? cfg.tokens : [];
+  const forcePing = String(process.env.FORCE_TEST_PING || '').toLowerCase() === 'true';
+  const macroTag = await fetchMacroTag();
+
+  for (const token of tokens) {
+    const result = await evaluateToken(token, cfg, macroTag);
+    console.log('\n--- ' + result.title + ' ---\n' + result.body + '\n');
+    if (result.shouldNotify || forcePing) {
+      await sendNtfy(result, result.status === 'SETUP VALID');
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
