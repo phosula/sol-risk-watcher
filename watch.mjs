@@ -6,6 +6,7 @@ const MACRO_KW = ['fomc', 'rate', 'cpi', 'sec', 'outage'];
 const FEEDS = [
   ['https:', '', 'www.federalreserve.gov', 'feeds', 'press_all.xml'].join('/'),
   ['https:', '', 'https://coindesk.com', 'arc', 'outboundfeeds', 'rss', ''].join('/'),
+  
 ];
 
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -49,7 +50,8 @@ async function checkToken(t, cfg, macroTag) {
   let pair = null;
   try {
     const dexUrl = ['https:', '', 'https://dexscreener.com', 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
-    const d = await getJson(dexUrl);
+    const dexUrl = ['https:', '', 'https://dexscreener.com', 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
+    );
     pair = d?.pair || d?.pairs?.[0] || null;
   } catch (e) {
     console.log(t.label, 'DEX error:', e.message);
