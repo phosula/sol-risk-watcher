@@ -51,7 +51,7 @@ async function checkToken(t, cfg, macroTag) {
   try {
     const dexUrl = ['https:', '', ['api', 'dexscreener', 'com'].join('.'), 'latest', 'dex', 'pairs', chain, t.pairId].join('/');
     
-    );
+    
     pair = d?.pair || d?.pairs?.[0] || null;
   } catch (e) {
     console.log(t.label, 'DEX error:', e.message);
