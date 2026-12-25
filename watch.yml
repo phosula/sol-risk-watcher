@@ -1,0 +1,46 @@
+name: watch
+
+on:
+  schedule:
+    - cron: '55 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_test_ping:
+        description: Send a test pop-up
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Run the watcher
+        run: node watch.mjs
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FORCE_TEST_PING: ${{ inputs.force_test_ping || false }}
+
+      - name: Save state if it changed
+        run: |
+          [ -f last-state.json ] || exit 0
+          git add last-state.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update watcher state"
+          git pull --rebase
+          git push
